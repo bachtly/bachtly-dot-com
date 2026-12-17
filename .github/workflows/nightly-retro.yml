@@ -1,0 +1,114 @@
+name: Nightly retro reminder
+
+# Claude writes a short reminder, then a plain script opens it as an issue that
+# notifies the owner. The issue has no `Publish` label, so it never becomes a post.
+#
+# To change the content, edit the two blocks marked PLACEHOLDER below.
+on:
+  schedule:
+    # About 9 pm in Sydney. GitHub can start scheduled runs late.
+    - cron: "47 20 * * *"
+      timezone: "Australia/Sydney"
+  workflow_dispatch:
+
+# Each job asks for only what it needs.
+permissions: {}
+
+concurrency:
+  group: nightly-retro
+
+jobs:
+  # Holds the Claude token, so it can't write anything to the repo.
+  write:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      title: ${{ fromJSON(steps.claude.outputs.structured_output || '{}').title }}
+      body: ${{ fromJSON(steps.claude.outputs.structured_output || '{}').body }}
+    steps:
+      # There is no checkout on purpose, as Claude only needs the prompt. The action
+      # logs "Failed to configure git authentication" because of that. It's harmless.
+      - name: Ask Claude for the reminder
+        id: claude
+        timeout-minutes: 5
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Without this, the action would use the Claude app's token, which can write.
+          github_token: ${{ github.token }}
+          # PLACEHOLDER 1 of 2: what Claude should write.
+          # This repo is PUBLIC, and so are its issues and logs. Keep private data,
+          # employer names and client names out of this prompt.
+          prompt: |
+            Write a short reminder to do tonight's retro.
+
+            Title: Time for tonight's retro
+            Body: one friendly sentence, then these sections as Markdown headings,
+            each with only the word TODO under it:
+            - What went well
+            - What was hard
+            - What to try tomorrow
+          # An empty --tools is dropped by the action, so it names one harmless tool.
+          # Keep --strict-mcp-config last, as it takes no value.
+          claude_args: |
+            --permission-mode default
+            --tools TodoWrite
+            --max-turns 4
+            --json-schema '{"type":"object","properties":{"title":{"type":"string","maxLength":100},"body":{"type":"string","maxLength":5000}},"required":["title","body"],"additionalProperties":false}'
+            --strict-mcp-config
+
+  # Can open issues, but never sees the Claude token.
+  notify:
+    needs: write
+    # Runs when Claude failed too, so the reminder is never lost.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open tonight's issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          TITLE: ${{ needs.write.outputs.title }}
+          BODY: ${{ needs.write.outputs.body }}
+          # PLACEHOLDER 2 of 2: used when Claude fails. This is PUBLIC too.
+          FALLBACK_TITLE: Time for tonight's retro
+          FALLBACK_BODY: |
+            Claude could not write tonight's reminder, so here is the plain one.
+
+            ## What went well
+            TODO
+
+            ## What was hard
+            TODO
+
+            ## What to try tomorrow
+            TODO
+        run: |
+          # A run that starts after midnight still belongs to the evening before.
+          tonight=$(TZ=Australia/Sydney date -d '6 hours ago' +%F)
+
+          # If this check fails, open the issue anyway. Two reminders beat none.
+          titles=$(gh api "repos/$REPO/issues?creator=github-actions%5Bbot%5D&state=all&per_page=100" --jq '.[].title') || titles=""
+          if grep -qF "($tonight)" <<< "$titles"; then
+            echo "There is already an issue for $tonight."
+            exit 0
+          fi
+
+          # Without "@", Claude's text can't notify anyone else.
+          title=${TITLE//[@$'\n']/}
+          body=${BODY//@/}
+          if [[ -z "${title//[[:space:]]/}" || -z "${body//[[:space:]]/}" ]]; then
+            echo "::warning::No reminder from Claude, so the fallback text is used."
+            title=$FALLBACK_TITLE
+            body=$FALLBACK_BODY
+          fi
+
+          gh issue create --repo "$REPO" --assignee "$OWNER" \
+            --title "${title:0:100} ($tonight)" \
+            --body "@$OWNER"$'\n\n'"${body:0:5000}"
