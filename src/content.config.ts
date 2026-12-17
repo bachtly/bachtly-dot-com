@@ -1,7 +1,7 @@
 import { defineCollection } from "astro:content";
 import { glob, type Loader } from "astro/loaders";
 import { z } from "astro/zod";
-import { type GitHubIssue, issueToEntry } from "./lib/github-issues";
+import { type GitHubIssue, issueToEntry, POST_AUTHOR } from "./lib/github-issues";
 
 function removeDupsAndLowerCase(array: string[]) {
 	return [...new Set(array.map((str) => str.toLowerCase()))];
@@ -9,7 +9,7 @@ function removeDupsAndLowerCase(array: string[]) {
 
 const REPO = process.env.BLOG_REPO ?? "bachtly/bachtly-dot-com";
 
-// Content Layer loader: fetches every `Publish`-labelled GitHub Issue and emits
+// Content Layer loader: fetches every `Publish`-labelled GitHub Issue created by the blog owner and emits
 // it into this collection. The issue->entry mapping is the pure, unit-tested
 // `issueToEntry`; this wrapper only does fetch + markdown rendering.
 function githubIssuesLoader(): Loader {
@@ -26,7 +26,7 @@ function githubIssuesLoader(): Loader {
 			if (token) headers.Authorization = `Bearer ${token}`;
 
 			const res = await fetch(
-				`https://api.github.com/repos/${REPO}/issues?state=open&labels=Publish&per_page=100`,
+				`https://api.github.com/repos/${REPO}/issues?state=open&labels=Publish&creator=${POST_AUTHOR}&per_page=100`,
 				{ headers },
 			);
 			if (!res.ok) {
