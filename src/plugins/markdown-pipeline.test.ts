@@ -71,6 +71,13 @@ describe("sanitizing post bodies", () => {
 		expect(html).toContain(`id="${target}"`);
 	});
 
+	it("keeps footnote links working for names with other characters", async () => {
+		const html = await render("a[^v1.2]\n\n[^v1.2]: The note.");
+		expect(html).toContain('href="#user-content-fn-v1.2"');
+		expect(html).toContain('id="user-content-fn-v1.2"');
+		expect(html).toContain('id="user-content-fnref-v1.2"');
+	});
+
 	it("keeps admonitions and code fences with their meta", async () => {
 		const html = await render(
 			[":::tip[Hint]", "Do it.", ":::", "", '```js title="a.js"', "const a = 1;", "```"].join("\n"),

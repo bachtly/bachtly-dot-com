@@ -42,8 +42,8 @@ export const postSchema: Options = {
 		],
 		img: ["src", "alt", "width", "height"],
 		// footnotes (remark-rehype)
-		a: [...(attr.a ?? []), ["id", /^user-content-fnref-[\w-]+$/]],
-		li: [...(attr.li ?? []), ["id", /^user-content-fn-[\w-]+$/]],
+		a: [...(attr.a ?? []), ["id", /^user-content-fnref-\S+$/]],
+		li: [...(attr.li ?? []), ["id", /^user-content-fn-\S+$/]],
 		h2: [...(attr.h2 ?? []), ["id", "footnote-label"]],
 		// remark-admonitions
 		aside: ["ariaLabel", "dataAdmonitionType"],
