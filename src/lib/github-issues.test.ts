@@ -4,6 +4,7 @@ import { type GitHubIssue, issueToEntry } from "./github-issues";
 function makeIssue(overrides: Partial<GitHubIssue> = {}): GitHubIssue {
 	return {
 		number: 1,
+		user: { login: "bachtly" },
 		title: "A post",
 		body: "Body text.",
 		created_at: "2026-01-02T03:04:05Z",
@@ -95,5 +96,17 @@ describe("issueToEntry", () => {
 	it("builds a slug id from the issue number and a slugified title", () => {
 		const entry = issueToEntry(makeIssue({ number: 7, title: "Hello, World! & Café" }));
 		expect(entry?.id).toBe("7-hello-world-cafe");
+	});
+
+	it("drops a Publish-labelled issue written by someone else", () => {
+		expect(issueToEntry(makeIssue({ user: { login: "stranger" } }))).toBeNull();
+	});
+
+	it("drops an issue with a missing user", () => {
+		expect(issueToEntry(makeIssue({ user: null }))).toBeNull();
+	});
+
+	it("matches the owner login case-insensitively", () => {
+		expect(issueToEntry(makeIssue({ user: { login: "BachTLY" } }))).not.toBeNull();
 	});
 });

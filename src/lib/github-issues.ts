@@ -8,6 +8,7 @@ export interface GitHubLabel {
 
 export interface GitHubIssue {
 	number: number;
+	user: { login: string } | null;
 	title: string;
 	body: string | null;
 	created_at: string;
@@ -19,6 +20,10 @@ export interface IssueEntry {
 	id: string;
 	data: Record<string, unknown>;
 }
+
+// Anyone can open an issue on a public repo and the labels are not proof of
+// authorship, so only issues written by the blog owner become posts.
+export const POST_AUTHOR = "bachtly";
 
 // `essay`/`note` are legacy tier-gate labels: the loader no longer branches on
 // them (any `Publish`-labelled issue is the single article type), but they may
@@ -46,6 +51,7 @@ function slugify(title: string): string {
 }
 
 export function issueToEntry(issue: GitHubIssue): IssueEntry | null {
+	if (issue.user?.login.toLowerCase() !== POST_AUTHOR) return null;
 	const labels = issue.labels.map((l) => l.name);
 	if (!labels.includes("Publish")) return null;
 	const tags = labels.filter((name) => !RESERVED_LABELS.has(name));
