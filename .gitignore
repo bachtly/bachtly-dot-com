@@ -23,3 +23,8 @@ pnpm-debug.log*
 *.pem
 .cache
 .astro
+
+# nightly retro: private, never commit
+blog-drafts/
+tools/retro/names.txt
+tools/retro/retro.node.js
